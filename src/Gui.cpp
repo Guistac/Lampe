@@ -4,11 +4,12 @@
 //
 // The main window, ImGui's setup and one frame. Ported from Stacato's src/AppBackend/Gui/Gui.cpp. What left it:
 // the calls into Stacato's Application (the quit request, the trackpad, the launch role), Version.h, the Logger,
-// the STACATO_* platform macros (now __APPLE__ and __linux__), the window manager's update and the GUI capture
-// (the capture comes back in a later build). What changed: the settings come from WindowSettings; the Linux
+// the STACATO_* platform macros (now __APPLE__ and __linux__) and the window manager's update. The GUI capture's
+// frame calls are Lampe::Capture's (Capture_Private.hpp); its background window is set by run(). What changed: the settings come from WindowSettings; the Linux
 // window is decorated unless the app says otherwise; fullscreen uses the window's monitor, not the primary one;
 // the resize callback draws only while frames run, and never inside a frame; the Windows branch is gone.
 
+#include "Capture_Private.hpp"
 #include "Gui_Private.hpp"
 #include "Log_Private.hpp"
 
@@ -98,7 +99,9 @@ namespace Lampe::Detail{
 		//begin new frame
 		ImGui_ImplOpenGL3_NewFrame();
 		ImGui_ImplGlfw_NewFrame();
+		Capture::onBeforeNewFrame(); //development GUI capture: scripted input, off unless asked for
 		ImGui::NewFrame();
+		Capture::onFrameBegin(); //development GUI capture, off unless LAMPE_GUI_CAPTURE_DIR is set
 
 		//execute the app's gui, then apply a queued layout
 		submitFrame();
@@ -106,6 +109,7 @@ namespace Lampe::Detail{
 		//render and display the gui
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+		Capture::onFrameRendered(); //development GUI capture: reads the back buffer before the swap
 		glfwSwapBuffers(mainWindow);
 
 		//Update and Render additional Platform Windows
@@ -232,6 +236,7 @@ namespace Lampe::Detail{
 		IMGUI_CHECKVERSION();
 		ImGui::CreateContext();
 		ImPlot::CreateContext();
+		Capture::initialize();
 
 		//configure imgui
 		ImGuiIO& io = ImGui::GetIO();

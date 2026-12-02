@@ -51,6 +51,26 @@ The other headers, each in `namespace Lampe`:
 | `ReorderableList.hpp` | a list whose items are reordered by dragging |
 | `KeyboardShortcut.hpp` | a key with exact modifiers (Ctrl, Cmd on macOS) |
 | `FileDialog.hpp` | the system's open, open-several, save and folder dialogs (blocking) |
+| `Capture.hpp` | the GUI capture (below): `nameItem` for custom-drawn things, `setInputGuard` to allow scripted input |
+
+## GUI capture
+
+For development, every Lampe app can write a PNG of its window and a text dump of its layout (windows, items,
+drawn text, six automatic layout checks) on request, without a screen capture: it reads its own framebuffer. Off
+unless `LAMPE_GUI_CAPTURE_DIR` names a directory; `tools/gui_capture.sh` sends a request and prints the reply.
+`LAMPE_GUI_BACKGROUND=1` keeps the window behind the active application. Scripted mouse and key input needs
+`LAMPE_GUI_INPUT=1` and a guard set by the app (`Lampe::Capture::setInputGuard`); without a guard, input is refused.
+
+```bash
+LAMPE_GUI_CAPTURE_DIR=/tmp/lampe-gui LAMPE_GUI_INPUT=1 LAMPE_GUI_BACKGROUND=1 Build/lampe_demo &
+LAMPE_GUI_CAPTURE_DIR=/tmp/lampe-gui tools/gui_capture.sh -f "Lampe Widgets"
+LAMPE_GUI_CAPTURE_DIR=/tmp/lampe-gui tools/gui_capture.sh -f -s tools/gui_capture_example.script "Lampe Widgets"
+kill <the pid the reply names>
+```
+
+The protocol, the dump, the checks and the steps: `docs/GUI_CAPTURE.md`. ImGui is built with
+`IMGUI_ENABLE_TEST_ENGINE` (PUBLIC on the `imgui` target); Lampe defines ImGui's four test engine hooks, so an app
+must not define them.
 
 ## Build and test
 
@@ -68,12 +88,14 @@ GLFW asks for.
 |---|---|
 | `lampe_build` | `lampe` and `lampe_demo` build; no include path names Stacato or Brezel; no Lampe file includes them or `pch.h` |
 | `lampe_smoke` | `lampe_demo --frames 120 --background` opens, loads its font and test texture, draws 120 frames of its pages (the widget page included) and exits 0; exit 3 when anything logged an error; skipped without a display |
-| `lampe_unit` | ImGui without a window: `KeyboardShortcut`'s modifiers (and Cmd on macOS), `ProblemLine`'s split and cut line, `FileDialog`'s bounded paths, `loadFont` and `loadTexture` refusing outside their time, and five fixes of the copied widgets read from the draw list and the items |
+| `lampe_capture` | `lampe_demo` without a frame limit, with the capture on and the window in the background, in a fresh temporary folder (no `imgui.ini`): one capture request for the widget page, focused first, answered within 20 s; the demo stopped by its pid; the PNG and the dump exist and the dump's checks are all 0 on that page (ImGui's and ImPlot's demos are not checked); skipped without a display |
+| `lampe_unit` | ImGui without a window: `KeyboardShortcut`'s modifiers (and Cmd on macOS), `ProblemLine`'s split and cut line, `FileDialog`'s bounded paths, `loadFont` and `loadTexture` refusing outside their time, and six fixes of the copied widgets read from the draw list and the items (the sixth, `scrollingText`'s ID, from the capture build) |
 
 `lampe_demo` alone opens the demo window: the App page, the widget page ("Lampe Widgets"), ImGui's and ImPlot's
 demos. `--frames N` quits after N frames, `--background` does not take the focus, `--font PATH` and `--image PATH`
 replace the demo's font (Roboto, from ImGui's submodule, `deps/imgui/misc/fonts`) and its test image (a checkerboard
-PNG the demo writes into the system's temporary folder at start). Lampe itself ships no font or image.
+PNG the demo writes into the system's temporary folder at start). Lampe itself ships no font or image. The demo's
+input guard always allows scripted input (nothing is behind its buttons; input still needs `LAMPE_GUI_INPUT=1`).
 
 ## Not tested yet
 
@@ -82,7 +104,8 @@ What the builds so far have not run. Each line names the build that left it open
 
 - Linux, x86 and arm (the GL ES 3.0 shaders, the GTK file dialog and the locale reset after it). Shell build. The
   widgets, fonts and textures on Linux. Widgets build.
-- The no-display path: `run()` returning 1 and `lampe_smoke` reported as skipped (exit 77). Shell build.
+- The no-display path: `run()` returning 1 and `lampe_smoke` reported as skipped (exit 77). Shell build. The same
+  for `lampe_capture`. Capture build.
 - The macOS open-file path: a launch file reaching `onOpenFile` once, and a file opened while the app runs. Shell
   build.
 - Several monitors: `WindowSettings::monitor`, the half placements on a second monitor, fullscreen on the window's
@@ -90,11 +113,20 @@ What the builds so far have not run. Each line names the build that left it open
 - A live resize (the frame drawn from the resize callback), the fullscreen switch, the trackpad deltas and
   `saveLayout`/`loadLayout`: the demo has controls for them, no test runs them. Shell build.
 - The file dialogs: they need a person; the widget page has a button for each. Widgets build.
-- Every mouse interaction on the widget page (pressing the buttons, dragging in `ReorderableList`, panning, zooming
-  and the drag handle on `ImGuiCanvas`, dragging `verticalSeparator`, the `ToggleSwitch` animation, the tooltips):
-  `lampe_smoke` draws them, nothing drives them. Widgets build.
-- The look of the widget page: seen once by the builder on macOS (2026-12-02); `lampe_capture` (the capture build)
-  checks its layout. Widgets build.
+- Most mouse interactions on the widget page (dragging in `ReorderableList`, panning, zooming and the drag handle on
+  `ImGuiCanvas`, dragging `verticalSeparator`, the `ToggleSwitch` animation, the tooltips): `lampe_smoke` draws them,
+  nothing drives them. `tools/gui_capture_example.script` drives a pictogram button, the toggle switch, the text
+  field and the mouse wheel, run by hand once (capture build, 2026-12-02, `result=pass`); it is not a ctest entry.
+  Widgets build.
+- The look of the widget page below its first screen (the page scrolls; `lampe_capture` checks the first screen
+  only, the part shown without scrolling). Seen once by the builder on macOS, scrolled by the example script
+  (2026-12-02). Capture build.
+- The capture on Linux (`glReadPixels` from GL ES 3.0 on arm, the GNU linker finding the four hooks in
+  `liblampe.a`). Capture build.
+- The guard refusing input (`input refused by the application's guard`, at the request and in the middle of a
+  script): the demo's guard always allows it. The refusal without `LAMPE_GUI_INPUT=1` was run by hand. Capture build.
+- A capture of a window dragged out into its own platform window, `pixels=native`, `outline` and `nameItem`: the
+  code is Stacato's, run there, not in Lampe. Capture build.
 - `loadFont` in `onStart` with a missing file, and `loadTexture` with a file stb_image cannot read: the code paths
   exist, no test reaches them. Widgets build.
 

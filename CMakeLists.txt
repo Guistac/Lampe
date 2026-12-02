@@ -31,6 +31,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cmake/Dependencies.cmake)
 
 add_library(lampe STATIC
 	${CMAKE_CURRENT_LIST_DIR}/src/App.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Capture.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/Gui.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/Log.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/Colors.cpp
@@ -86,6 +87,17 @@ if(LAMPE_BUILD_TESTS AND LAMPE_BUILD_DEMO)
 		SKIP_RETURN_CODE 77
 		TIMEOUT 60
 		WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+	)
+
+	# The GUI capture: the demo without a frame limit, one capture request for the widget page, the demo stopped by its
+	# process id; the PNG and the dump exist and the dump reports no layout problem on that page; no display: skipped
+	add_test(NAME lampe_capture
+		COMMAND bash ${CMAKE_CURRENT_LIST_DIR}/tests/capture_check.sh
+			$<TARGET_FILE:lampe_demo> ${CMAKE_CURRENT_LIST_DIR}/tools/gui_capture.sh
+	)
+	set_tests_properties(lampe_capture PROPERTIES
+		SKIP_RETURN_CODE 77
+		TIMEOUT 60
 	)
 
 	# Unit tests that run ImGui without a window (no display needed)

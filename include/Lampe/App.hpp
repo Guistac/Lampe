@@ -26,7 +26,8 @@ struct WindowSettings {
 	Placement placement = Placement::WorkArea;
 	int x = 0, y = 0, width = 1280, height = 720;   // Custom only
 	bool decorated = true;
-	bool takeFocus = true;              // false: the window opens behind the active application
+	bool takeFocus = true;              // false: the window opens behind the active application (also set by
+	                                    // LAMPE_GUI_BACKGROUND=1, the GUI capture's, Capture.hpp)
 	bool viewports = true;              // ImGui windows can leave the main window
 	bool vsync = true;
 	float scale = 0.0f;                 // 0: Lampe's default, 1.4 on macOS and Linux

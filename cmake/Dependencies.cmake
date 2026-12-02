@@ -56,7 +56,10 @@ target_include_directories(imgui PUBLIC
 	${LAMPE_IMGUI_DIR}/backends
 )
 target_link_libraries(imgui PUBLIC glfw PRIVATE ${CMAKE_DL_LIBS})
-# No IMGUI_ENABLE_TEST_ENGINE in this build: it comes with the GUI capture, PUBLIC on this target.
+# The GUI capture's item hooks (D-258 point 3): PUBLIC, so that every file including imgui_internal.h, ImPlot and the
+# node editor included, sees the same ImGuiContext layout. The four hook functions are defined in Lampe's
+# src/Capture.cpp; ImGui calls them only while a capture collects items.
+target_compile_definitions(imgui PUBLIC IMGUI_ENABLE_TEST_ENGINE)
 if(LAMPE_IMGUI_USER_CONFIG)
 	# PUBLIC: every file that includes imgui.h, ImPlot and the node editor included, sees the same configuration
 	target_compile_definitions(imgui PUBLIC IMGUI_USER_CONFIG="${LAMPE_IMGUI_USER_CONFIG}")

@@ -10,12 +10,15 @@
 //     --font PATH    the font loaded with Lampe::loadFont (default: Roboto from ImGui's submodule, LAMPE_DEMO_FONT)
 //     --image PATH   the image loaded with Lampe::loadTexture (default: a checkerboard PNG the demo writes into the
 //                    system's temporary folder at start)
+// The GUI capture (docs/GUI_CAPTURE.md) may drive the demo with scripted input: the demo is a test program with
+// nothing behind its buttons, so its guard always allows it; input still needs LAMPE_GUI_INPUT=1.
 // Exit code: run()'s, except "no display" (run() returns 1), which is 77, ctest's skip code here, and 3 when run()
 // returned 0 but something logged an error (a font or texture that did not load, a GLFW error).
 
 #include "WidgetPage.hpp"
 
 #include <Lampe/App.hpp>
+#include <Lampe/Capture.hpp>
 #include <Lampe/Font.hpp>
 #include <Lampe/Log.hpp>
 #include <Lampe/Texture.hpp>
@@ -111,6 +114,8 @@ int main(int argc, const char** argv){
 		if(level == Lampe::LogLevel::Error) g_errorCount++;
 		std::printf("[%s] %s\n", levelName(level), message);
 	});
+
+	Lampe::Capture::setInputGuard([]{ return true; });
 
 	Lampe::App app;
 	app.onStart = [&state](){

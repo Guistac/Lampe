@@ -9,6 +9,9 @@ Lampe is under the MIT licence (`LICENSE`). Its files carry one of two headers:
   with L'Atelier Artefact (France). A copied file that was changed for Lampe also says "adapted for Lampe by Leo
   Becker" with the year.
 - **Written or rewritten for Lampe**, and files written by Leo Becker after 2026: "Copyright (c) 2026 Leo Becker".
+  The GUI capture (`src/Capture.cpp`, `include/Lampe/Capture.hpp`), its script `tools/gui_capture.sh`, the example
+  `tools/gui_capture_example.script` and `docs/GUI_CAPTURE.md` were written by Leo Becker for Stacato in 2026; they
+  carry this header, and the script, the example and the document also say they were adapted for Lampe.
 
 ## Third-party libraries
 

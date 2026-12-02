@@ -12,7 +12,7 @@
 //   CustomWidgets: the fixes of this build, read from the draw list and the items: (a) a pictogram stays white in
 //               repeat mode, (b) the arrow buttons draw an arrow at size 0, (c) textAligned clamps y with
 //               minBounding.y, (d) startFrame keeps a height given alone, (f) ImGuiCanvas::dragHandle sits on its
-//               point in a scrolled window.
+//               point in a scrolled window, (g) scrollingText's item takes its ID argument, not its text.
 // Exit code: 0 when every check passed, 1 otherwise; each failure is printed with its line.
 
 #include <Lampe/CustomWidgets.hpp>
@@ -312,6 +312,19 @@ namespace {
 		}
 		CHECK(scroll == 100.0f);
 		CHECK(std::abs(handleCenter.x - pointOnScreen.x) < 0.5f && std::abs(handleCenter.y - pointOnScreen.y) < 0.5f);
+
+		// (g) two scrolling texts with the same text and different IDs are two items, each with its own ID
+		ImGuiID firstId = 0, secondId = 0, expectedFirst = 0, expectedSecond = 0;
+		imgui.frame([&]{
+			Lampe::scrollingText("##first", "the same text, longer than its box", 40.0f);
+			firstId = ImGui::GetItemID();
+			Lampe::scrollingText("##second", "the same text, longer than its box", 40.0f);
+			secondId = ImGui::GetItemID();
+			expectedFirst = ImGui::GetID("##first");
+			expectedSecond = ImGui::GetID("##second");
+		});
+		CHECK(firstId != secondId);
+		CHECK(firstId == expectedFirst && secondId == expectedSecond);
 	}
 
 }

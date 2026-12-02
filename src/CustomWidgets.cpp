@@ -15,10 +15,16 @@
 //   (d) startFrame reserves the outer size when only its height is given (it tested the width twice), never a
 //       negative size;
 //   (f) ImGuiCanvas::dragHandle places its button in screen coordinates (Stacato's SetCursorPos from the window's
-//       position missed the scroll, so in a scrolled window the handle sat away from its point).
+//       position missed the scroll, so in a scrolled window the handle sat away from its point);
+//   (g) scrollingText gives its button its ID argument (Stacato's gave it the text: two scrolling texts with the same
+//       text shared an ID, and the text became the item's label). Capture build, owner 2026-12-02.
+// - the scrolling texts mark their box for the GUI capture (Capture::markClippedText), whose TEXT-CUT check then
+//   skips the text they cut on purpose. Capture build, owner 2026-12-02.
 
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include <Lampe/CustomWidgets.hpp>
+
+#include "Capture_Private.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -791,6 +797,9 @@ void scrollingTextBase(const char* ID, const char* text, ImVec2 size, bool lock,
 	ImVec2 min = ImGui::GetItemRectMin();
 	ImVec2 max = ImGui::GetItemRectMax();
 	
+	//the text is cut at the box's edges on purpose: the GUI capture's TEXT-CUT check skips it
+	Capture::markClippedText(min, max);
+	
 	ImGui::PushID("ScrollingText");
 	ImGuiID textLengthID = ImGui::GetID(ID);
 	ImGuiID startTimeID = textLengthID + 1;
@@ -859,7 +868,7 @@ void scrollingTextWithBackground(const char* ID, const char* text, ImVec2 size, 
 
 void scrollingText(const char* ID, const char* text, float width, bool lock, float pauseDuration, float velocity){
 	ImVec2 size(width, ImGui::GetTextLineHeight());
-	ImGui::InvisibleButton(text, size);
+	ImGui::InvisibleButton(ID, size);
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0,0));
 	scrollingTextBase(ID, text, size, lock, pauseDuration, velocity);
 	ImGui::PopStyleVar();

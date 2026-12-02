@@ -7,6 +7,7 @@
 
 #include <Lampe/App.hpp>
 
+#include "Capture_Private.hpp"
 #include "Gui_Private.hpp"
 #include "Log_Private.hpp"
 
@@ -84,8 +85,10 @@ int run(const WindowSettings& window, const App& app){
 	if(NFD::Init() != NFD_OKAY) Detail::log(LogLevel::Warning, "File dialog not initialized: %s", NFD::GetError());
 	std::setlocale(LC_NUMERIC, "C");
 
-	//——— the window, OpenGL and ImGui
-	if(!Detail::initialize(window)){
+	//——— the window, OpenGL and ImGui; LAMPE_GUI_BACKGROUND=1 (the GUI capture) opens it without taking the focus
+	WindowSettings settings = window;
+	if(Capture::backgroundRequested()) settings.takeFocus = false;
+	if(!Detail::initialize(settings)){
 		NFD::Quit();
 		glfwTerminate();
 		g_app = nullptr;

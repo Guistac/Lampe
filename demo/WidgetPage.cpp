@@ -104,11 +104,14 @@ namespace {
 			{"orange", &Lampe::Colors::orange}, {"red", &Lampe::Colors::red},
 			{"darkRed", &Lampe::Colors::darkRed}, {"transparent", &Lampe::Colors::transparent},
 		};
+		// the swatches' IDs are the colour names: their own ID scope keeps them apart from backgroundText("green")
+		ImGui::PushID("swatches");
 		int i = 0;
 		for(const auto& [name, color] : colors){
 			if(i++ % 8 != 0) ImGui::SameLine();
 			ImGui::ColorButton(name, *color, ImGuiColorEditFlags_AlphaPreviewHalf);
 		}
+		ImGui::PopID();
 	}
 
 	void sectionButtons(){

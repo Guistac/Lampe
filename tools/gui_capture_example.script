@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Leo Becker
+# adapted for Lampe by Leo Becker, 2026 (from Stacato's tools/dev/gui_capture_example.script)
+#
+# An example input script for tools/gui_capture.sh (docs/GUI_CAPTURE.md section 5), also a check by hand of
+# scripted input: it drives lampe_demo's widget page ("Lampe Widgets") and checks each result with expect. Start the
+# demo with input allowed (its guard always allows it), then run the script from Lampe's folder:
+#   LAMPE_GUI_CAPTURE_DIR=/tmp/lampe-gui LAMPE_GUI_INPUT=1 LAMPE_GUI_BACKGROUND=1 Build/lampe_demo &
+#   LAMPE_GUI_CAPTURE_DIR=/tmp/lampe-gui tools/gui_capture.sh -f -s tools/gui_capture_example.script "Lampe Widgets"
+# The reply ends with result=pass. Stop the demo by the pid the reply names.
+
+# a pictogram button: it has no drawn label, so it is named by its ID ("##play"); the page writes the last button
+click "##play"
+expect "Last pressed: buttonPlay"
+snap button
+
+# a toggle switch, named by its ID
+click "##toggle"
+expect "Toggle: Off"
+
+# a text field: the click selects all of "Edit me", the typed text replaces it, Enter commits it
+click "##textInput"
+text Lampe
+key Enter
+expect "Committed: Lampe"
+
+# scroll the page with the mouse wheel (the mouse is over it after the clicks) down to the reorderable list
+wheel -15
+expect "ReorderableList"
+snap scrolled
