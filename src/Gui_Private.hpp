@@ -29,6 +29,10 @@ namespace Lampe::Detail {
 	void submitFrame();
 	// App.cpp. Called by drawFrame() when the window's close button was pressed.
 	void onWindowCloseRequest();
+	// App.cpp. True while the app's onStart runs (loadFont() is allowed only then).
+	bool isStarting();
+	// Font.cpp. Called by run() after onStart: ImGui's own font at 13 times the scale when the app loaded none.
+	void loadDefaultFontIfNone();
 	// App.cpp. Called by GLFW's trackpad callbacks.
 	void addTrackpadZoom(double zoom);
 	void addTrackpadRotation(double rotation);

@@ -28,6 +28,7 @@ namespace {
 	std::string g_iniFile;
 	std::string g_queuedLayout;
 	bool b_layoutQueued = false;
+	bool b_starting = false;
 
 	void deliverOpenFile(const char* path){
 		if(path != nullptr && g_app != nullptr && g_app->onOpenFile) g_app->onOpenFile(path);
@@ -49,6 +50,8 @@ namespace Detail {
 	void onWindowCloseRequest(){
 		if(!g_app->onCloseRequest || g_app->onCloseRequest()) b_quit = true;
 	}
+
+	bool isStarting(){ return b_starting; }
 
 	void addTrackpadZoom(double zoom){ g_trackpadZoomDelta += (float)zoom; }
 	void addTrackpadRotation(double rotation){ g_trackpadRotationDelta += (float)rotation; }
@@ -93,8 +96,11 @@ int run(const WindowSettings& window, const App& app){
 	g_iniFile = window.iniFile != nullptr ? window.iniFile : "";
 	ImGui::GetIO().IniFilename = window.iniFile != nullptr ? g_iniFile.c_str() : nullptr;
 
-	//——— the app's start
+	//——— the app's start, where it loads its fonts; with none loaded, ImGui's own font at Lampe's scale
+	b_starting = true;
 	if(app.onStart) app.onStart();
+	b_starting = false;
+	Detail::loadDefaultFontIfNone();
 
 	//——— a file the app was launched with (macOS: GLFW keeps it from its start), then files opened while it runs;
 	//the callback is set only after the launch file is read, so the launch file arrives once

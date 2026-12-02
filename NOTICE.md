@@ -25,3 +25,9 @@ Linked from `deps/` (submodules, except glad, which is checked in) and used unde
 | stb | `deps/stb` | Sean Barrett | MIT or public domain (Unlicense), at the user's choice |
 
 Each library's full licence text is in its folder.
+
+## The demo's font
+
+`lampe_demo` loads Roboto (`deps/imgui/misc/fonts/Roboto-Medium.ttf`, by Christian Robertson, Google, Apache 2.0),
+a file of the Dear ImGui submodule; `deps/imgui/docs/FONTS.md` names its licence. Lampe itself ships no font or image:
+the demo's test image is written by the demo at start.

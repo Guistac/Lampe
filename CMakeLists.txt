@@ -33,6 +33,13 @@ add_library(lampe STATIC
 	${CMAKE_CURRENT_LIST_DIR}/src/App.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/Gui.cpp
 	${CMAKE_CURRENT_LIST_DIR}/src/Log.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Colors.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/CustomWidgets.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/FileDialog.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Font.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/HelpMarker.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/ProblemLine.cpp
+	${CMAKE_CURRENT_LIST_DIR}/src/Texture.cpp
 )
 add_library(Lampe::lampe ALIAS lampe)
 
@@ -50,8 +57,15 @@ target_link_libraries(lampe
 # ======= The demo and the tests ========
 
 if(LAMPE_BUILD_DEMO)
-	add_executable(lampe_demo ${CMAKE_CURRENT_LIST_DIR}/demo/main.cpp)
-	target_link_libraries(lampe_demo PRIVATE Lampe::lampe)
+	add_executable(lampe_demo
+		${CMAKE_CURRENT_LIST_DIR}/demo/main.cpp
+		${CMAKE_CURRENT_LIST_DIR}/demo/WidgetPage.cpp
+	)
+	# stb for the test PNG the demo writes at start (stb_image_write)
+	target_link_libraries(lampe_demo PRIVATE Lampe::lampe stb)
+	# The demo's font: Roboto from ImGui's own submodule (Apache 2.0); Lampe ships no font (D-258 point 6)
+	target_compile_definitions(lampe_demo PRIVATE
+		LAMPE_DEMO_FONT="${CMAKE_CURRENT_LIST_DIR}/deps/imgui/misc/fonts/Roboto-Medium.ttf")
 endif()
 
 if(LAMPE_BUILD_TESTS AND LAMPE_BUILD_DEMO)
@@ -65,11 +79,18 @@ if(LAMPE_BUILD_TESTS AND LAMPE_BUILD_DEMO)
 			-P ${CMAKE_CURRENT_LIST_DIR}/tests/check_build.cmake
 	)
 
-	# The demo opens its window without taking the focus, draws 120 frames and quits; no display: skipped
+	# The demo opens its window without taking the focus, loads its font and test texture, draws 120 frames of every
+	# page and quits; exit 3 when anything logged an error; no display: skipped
 	add_test(NAME lampe_smoke COMMAND lampe_demo --frames 120 --background)
 	set_tests_properties(lampe_smoke PROPERTIES
 		SKIP_RETURN_CODE 77
 		TIMEOUT 60
 		WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
 	)
+
+	# Unit tests that run ImGui without a window (no display needed)
+	add_executable(lampe_unit ${CMAKE_CURRENT_LIST_DIR}/tests/unit_tests.cpp)
+	target_link_libraries(lampe_unit PRIVATE Lampe::lampe)
+	add_test(NAME lampe_unit COMMAND lampe_unit)
+	set_tests_properties(lampe_unit PROPERTIES TIMEOUT 30)
 endif()
