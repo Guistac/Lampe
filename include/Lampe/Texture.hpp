@@ -8,6 +8,8 @@
 
 #include <imgui.h>
 
+#include <cstdint>
+
 namespace Lampe {
 
 	struct Texture {

@@ -107,8 +107,10 @@ input guard always allows scripted input (nothing is behind its buttons; input s
 What the builds so far have not run. Each line names the build that left it open; a line goes once it has been run
 (or moves into a ctest entry).
 
-- Linux, x86 and arm (the GL ES 3.0 shaders, the GTK file dialog and the locale reset after it). Shell build. The
-  widgets, fonts and textures on Linux. Widgets build.
+- Linux on arm (the GL ES 3.0 shaders), and on any Linux the GTK file dialog and the locale reset after it. Shell
+  build. On x86 Lampe alone was built and its four tests run once (2026-12-02, Debian 13, clang 19, GNOME through
+  Xwayland: 62 of 62, ctest 4 of 4), after `Texture.hpp` got its `<cstdint>`; until then Lampe alone did not compile
+  on Linux.
 - The no-display path: `run()` returning 1 and `lampe_smoke` reported as skipped (exit 77). Shell build. The same
   for `lampe_capture`. Capture build.
 - Several monitors: `WindowSettings::monitor`, the half placements on a second monitor, fullscreen on the window's
@@ -125,8 +127,8 @@ What the builds so far have not run. Each line names the build that left it open
 - The look of the widget page below its first screen (the page scrolls; `lampe_capture` checks the first screen
   only, the part shown without scrolling). Seen once by the builder on macOS, scrolled by the example script
   (2026-12-02). Capture build.
-- The capture on Linux (`glReadPixels` from GL ES 3.0 on arm, the GNU linker finding the four hooks in
-  `liblampe.a`). Capture build.
+- The capture on Linux on arm (`glReadPixels` from GL ES 3.0). Capture build. On x86 `lampe_capture` passed
+  (2026-12-02), so the GNU linker finds the four hooks in `liblampe.a`.
 - The guard refusing input (`input refused by the application's guard`, at the request and in the middle of a
   script): the demo's guard always allows it. The refusal without `LAMPE_GUI_INPUT=1` was run by hand. Capture build.
 - A capture of a window dragged out into its own platform window, `pixels=native`, `outline` and `nameItem`: the
