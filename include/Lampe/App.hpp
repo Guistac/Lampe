@@ -38,9 +38,13 @@ struct WindowSettings {
 struct App {
 	std::function<void()> onStart;                    // ImGui exists, no frame yet
 	std::function<void()> onFrame;                    // every frame, between NewFrame and Render
+	std::function<void()> onAfterFrame;               // after each frame of the loop, the last one included (a
+	                                                  // quit asked inside a frame); never after a frame drawn
+	                                                  // during a live resize
 	std::function<bool()> onCloseRequest;             // the close button; true: close now; empty: close
 	std::function<void(const char* path)> onOpenFile; // macOS: a file opened with the app (at launch: once,
-	                                                  // after onStart and before the first frame)
+	                                                  // before onStart, ImGui exists); later files from the first
+	                                                  // frame on, never during onStart
 	std::function<void()> onStop;                     // after the last frame, before ImGui is destroyed
 };
 

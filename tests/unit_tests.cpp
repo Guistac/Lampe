@@ -5,7 +5,8 @@
 // display size, frames with no rendering), so they need no display. Each test makes its own ImGui context.
 //
 //   KeyboardShortcut: the modifiers must match exactly; Cmd on macOS (ImGui's swap); getString().
-//   ProblemLine: the split into problems; the clipped line (the suffix, the "...", a UTF-8 boundary).
+//   ProblemLine: the split into problems; the clipped line (the suffix, the "...", a UTF-8 boundary), with the cases
+//               of Stacato's tests/test_spline.cpp that were not here (the count, nothing fits, every width).
 //   FileDialog: FilePath::set refuses a path that does not fit (fix (e)) and finds the file and extension;
 //               FileTypeFilter cuts a text that does not fit.
 //   Font, Texture: loadFont() refuses outside onStart, loadTexture() without an OpenGL context, each with an error.
@@ -166,6 +167,10 @@ namespace {
 		if(problems.size() == 3) CHECK(problems[0] == "first" && problems[1] == "second" && problems[2] == "third");
 		CHECK(splitProblems("").empty());
 		CHECK(splitProblems("\n\n").empty());
+		// the last line kept without a trailing newline (Stacato's test_spline)
+		problems = splitProblems("first\nsecond\n\nthird");
+		CHECK(problems.size() == 3);
+		if(problems.size() == 3) CHECK(problems[2] == "third");
 
 		// one unit of width per byte
 		auto bytes = [](const char* begin, const char* end){ return float(end - begin); };
@@ -176,6 +181,24 @@ namespace {
 		CHECK_EQUAL(clippedLine("P: ", {"abcdef", "x"}, 18.0f, bytes), "P: ab... (+1 more)");
 		// never inside a UTF-8 character: "m/s" then the two bytes of "²"; 4 bytes would split it
 		CHECK_EQUAL(clippedLine("", {"m/s\xC2\xB2 too fast"}, 7.0f, bytes), "m/s...");
+
+		// The cases of Stacato's test_spline (test_uniform_warnings_clipped_line) that the checks above lack:
+		// the count of two or more others
+		CHECK_EQUAL(clippedLine("P: ", {"abcdef", "x", "y"}, 100.0f, bytes), "P: abcdef (+2 more)");
+		// a width too small for anything: "..." and the count stay
+		CHECK_EQUAL(clippedLine("P: ", {"abcdef", "x"}, 5.0f, bytes), "... (+1 more)");
+		// never inside a UTF-8 character at any width, the cut landing before, on and after "²" (bytes 14 and 15; the
+		// sweep starts at 0, test_spline's at 20, where the cut no longer reaches it): the widths at which a lead byte
+		// 0xC2 is not followed by its 0xB2
+		std::string splitAt;
+		for(float width = 0.0f; width < 100.0f; width += 1.0f){
+			const std::string line = clippedLine("", {"limit 0.50 m/s\xC2\xB2 exceeded on X"}, width, bytes);
+			for(size_t i = 0; i < line.size(); i++){
+				if((unsigned char)line[i] != 0xC2) continue;
+				if(i + 1 >= line.size() || (unsigned char)line[i + 1] != 0xB2) splitAt += std::to_string((int)width) + " ";
+			}
+		}
+		CHECK_EQUAL(splitAt, "");
 	}
 
 	void testFileDialogPaths(){

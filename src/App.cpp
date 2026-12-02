@@ -99,24 +99,29 @@ int run(const WindowSettings& window, const App& app){
 	g_iniFile = window.iniFile != nullptr ? window.iniFile : "";
 	ImGui::GetIO().IniFilename = window.iniFile != nullptr ? g_iniFile.c_str() : nullptr;
 
+	//——— a file the app was launched with (macOS: GLFW keeps it from glfwInit), once, before onStart so that the app
+	//knows it when it starts; ImGui exists
+	deliverOpenFile(glfwGetOpenedFilePath());
+
 	//——— the app's start, where it loads its fonts; with none loaded, ImGui's own font at Lampe's scale
 	b_starting = true;
 	if(app.onStart) app.onStart();
 	b_starting = false;
 	Detail::loadDefaultFontIfNone();
 
-	//——— a file the app was launched with (macOS: GLFW keeps it from its start), then files opened while it runs;
-	//the callback is set only after the launch file is read, so the launch file arrives once
-	deliverOpenFile(glfwGetOpenedFilePath());
+	//——— files opened while the app runs; the callback is set only after onStart, so that no file arrives during
+	//onStart and the launch file does not arrive twice
 	glfwSetOpenFileCallback([](const char* path){ deliverOpenFile(path); });
 
-	//——— the frames
+	//——— the frames; onAfterFrame follows every frame of the loop, the last one included (a quit asked inside a
+	//frame), and never a frame drawn by the resize callback
 	Detail::beginFrames();
 	while(!b_quit){
 		g_trackpadZoomDelta = 0.0f;
 		g_trackpadRotationDelta = 0.0f;
 		glfwPollEvents();
 		Detail::drawFrame();
+		if(app.onAfterFrame) app.onAfterFrame();
 	}
 	Detail::endFrames();
 

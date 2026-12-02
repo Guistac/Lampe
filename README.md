@@ -29,9 +29,12 @@ int main(){
 In CMake: `add_subdirectory(path/to/Lampe)` and `target_link_libraries(my_tool PRIVATE Lampe::lampe)`.
 
 `run()` blocks on the main thread. In order: GLFW, the file dialog and the `C` numeric locale, the window and
-OpenGL, ImGui and ImPlot (docking on, the dark style scaled), `onStart`, a launch file to `onOpenFile` (macOS), the
-frames (`onFrame` each), `onStop`, then everything is destroyed. `onCloseRequest` returning false keeps the window
-open; the app calls `quit()` later. Lampe never changes the working directory and ships no font or asset file.
+OpenGL, ImGui and ImPlot (docking on, the dark style scaled), a launch file to `onOpenFile` (macOS, once), `onStart`,
+then the frames: each pass resets the trackpad deltas, polls the events, draws the frame (`onFrame`), calls
+`onAfterFrame` and tests for quit, so `onAfterFrame` also follows the last frame; then `onStop` and everything is
+destroyed. Files opened while the app runs reach `onOpenFile` from the first pass on, never during `onStart`. A
+frame drawn during a live resize (macOS blocks the loop meanwhile) calls `onFrame` only. `onCloseRequest` returning
+false keeps the window open; the app calls `quit()` later. Lampe never changes the working directory and ships no font or asset file.
 
 Lampe's messages go to the function given to `Lampe::setLogFunction` (`<Lampe/Log.hpp>`); with none, warnings and
 errors go to stderr.
@@ -94,7 +97,9 @@ GLFW asks for.
 `lampe_demo` alone opens the demo window: the App page, the widget page ("Lampe Widgets"), ImGui's and ImPlot's
 demos. `--frames N` quits after N frames, `--background` does not take the focus, `--font PATH` and `--image PATH`
 replace the demo's font (Roboto, from ImGui's submodule, `deps/imgui/misc/fonts`) and its test image (a checkerboard
-PNG the demo writes into the system's temporary folder at start). Lampe itself ships no font or image. The demo's
+PNG the demo writes into the system's temporary folder at start); an argument without a leading `-` is accepted as a
+file to open (macOS). The demo logs each `onOpenFile` call, before or after `onStart`, and at the end its frames
+against its `onAfterFrame` calls. Lampe itself ships no font or image. The demo's
 input guard always allows scripted input (nothing is behind its buttons; input still needs `LAMPE_GUI_INPUT=1`).
 
 ## Not tested yet
@@ -106,12 +111,11 @@ What the builds so far have not run. Each line names the build that left it open
   widgets, fonts and textures on Linux. Widgets build.
 - The no-display path: `run()` returning 1 and `lampe_smoke` reported as skipped (exit 77). Shell build. The same
   for `lampe_capture`. Capture build.
-- The macOS open-file path: a launch file reaching `onOpenFile` once, and a file opened while the app runs. Shell
-  build.
 - Several monitors: `WindowSettings::monitor`, the half placements on a second monitor, fullscreen on the window's
   own monitor and back. Shell build.
 - A live resize (the frame drawn from the resize callback), the fullscreen switch, the trackpad deltas and
   `saveLayout`/`loadLayout`: the demo has controls for them, no test runs them. Shell build.
+- `onAfterFrame` after a quit from `onCloseRequest` (the close button). Run-order build.
 - The file dialogs: they need a person; the widget page has a button for each. Widgets build.
 - Most mouse interactions on the widget page (dragging in `ReorderableList`, panning, zooming and the drag handle on
   `ImGuiCanvas`, dragging `verticalSeparator`, the `ToggleSwitch` animation, the tooltips): `lampe_smoke` draws them,

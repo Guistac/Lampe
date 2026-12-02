@@ -4,12 +4,16 @@
 // lampe_demo: Lampe's first user. The App API on one page, every Lampe widget on a second (WidgetPage.cpp), beside
 // ImGui's and ImPlot's own demo windows.
 //
-//   lampe_demo [--frames N] [--background] [--font PATH] [--image PATH]
-//     --frames N     quit after N frames (the smoke test)
+//   lampe_demo [--frames N] [--background] [--font PATH] [--image PATH] [FILE]
+//     --frames N     quit after N frames (the smoke test); the quit is asked inside the frame
 //     --background   open the window without taking the focus
 //     --font PATH    the font loaded with Lampe::loadFont (default: Roboto from ImGui's submodule, LAMPE_DEMO_FONT)
 //     --image PATH   the image loaded with Lampe::loadTexture (default: a checkerboard PNG the demo writes into the
 //                    system's temporary folder at start)
+//     FILE           accepted and not read: on macOS, Cocoa takes an argument without a leading "-" as a file to open,
+//                    which run() gives to onOpenFile as the launch file
+// The demo logs each onOpenFile call (before or after onStart) and, at the end, its frames against its onAfterFrame
+// calls; a frame drawn during a live resize counts as a frame only.
 // The GUI capture (docs/GUI_CAPTURE.md) may drive the demo with scripted input: the demo is a test program with
 // nothing behind its buttons, so its guard always allows it; input still needs LAMPE_GUI_INPUT=1.
 // Exit code: run()'s, except "no display" (run() returns 1), which is 77, ctest's skip code here, and 3 when run()
@@ -47,7 +51,9 @@ namespace {
 
 	struct DemoState {
 		long frameLimit = -1;   // -1: no limit
-		long frameCount = 0;
+		long frameCount = 0;        // onFrame calls, the frames drawn during a live resize included
+		long afterFrameCount = 0;   // onAfterFrame calls
+		bool started = false;       // onStart has run
 		bool showImGuiDemo = true;
 		bool showImPlotDemo = false;
 		std::string savedLayout;
@@ -62,6 +68,8 @@ namespace {
 		ImGui::Begin("Lampe");
 
 		ImGui::Text("Frame %ld", state.frameCount);
+		ImGui::Text("After-frame calls %ld (frames drawn during a live resize: %ld)", state.afterFrameCount,
+		            state.frameCount - state.afterFrameCount);
 		ImGui::Text("Scale %.2f", Lampe::scale());
 		ImGui::Text("Trackpad zoom %+.3f  rotation %+.3f", Lampe::trackpadZoomDelta(), Lampe::trackpadRotationDelta());
 		ImGui::Text("Opened file: %s", state.lastOpenedFile.empty() ? "(none)" : state.lastOpenedFile.c_str());
@@ -104,8 +112,9 @@ int main(int argc, const char** argv){
 		else if(std::strcmp(argv[i], "--background") == 0) window.takeFocus = false;
 		else if(std::strcmp(argv[i], "--font") == 0 && i + 1 < argc) state.assets.fontPath = argv[++i];
 		else if(std::strcmp(argv[i], "--image") == 0 && i + 1 < argc) state.assets.imagePath = argv[++i];
+		else if(argv[i][0] != '-') std::printf("[demo] argument %s: a file to open (macOS gives it to onOpenFile)\n", argv[i]);
 		else{
-			std::fprintf(stderr, "usage: lampe_demo [--frames N] [--background] [--font PATH] [--image PATH]\n");
+			std::fprintf(stderr, "usage: lampe_demo [--frames N] [--background] [--font PATH] [--image PATH] [FILE]\n");
 			return 2;
 		}
 	}
@@ -120,6 +129,7 @@ int main(int argc, const char** argv){
 	Lampe::App app;
 	app.onStart = [&state](){
 		std::printf("[demo] started\n");
+		state.started = true;
 		Demo::WidgetPageAssets& assets = state.assets;
 
 		assets.font = Lampe::loadFont(assets.fontPath.c_str(), 15.0f);
@@ -146,12 +156,17 @@ int main(int argc, const char** argv){
 		state.frameCount++;
 		if(state.frameLimit >= 0 && state.frameCount >= state.frameLimit) Lampe::quit();
 	};
+	app.onAfterFrame = [&state](){
+		state.afterFrameCount++;
+	};
 	app.onOpenFile = [&state](const char* path){
+		if(state.started) std::printf("[demo] onOpenFile after onStart, after frame %ld: %s\n", state.afterFrameCount, path);
+		else std::printf("[demo] onOpenFile before onStart: %s\n", path);
 		state.lastOpenedFile = path;
 	};
 	app.onStop = [&state](){
 		Lampe::freeTexture(state.assets.texture);
-		std::printf("[demo] stopped after %ld frames\n", state.frameCount);
+		std::printf("[demo] stopped after %ld frames, %ld onAfterFrame calls\n", state.frameCount, state.afterFrameCount);
 	};
 
 	int result = Lampe::run(window, app);
