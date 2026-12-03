@@ -10,6 +10,11 @@
 //   FileDialog: FilePath::set refuses a path that does not fit (fix (e)) and finds the file and extension;
 //               FileTypeFilter cuts a text that does not fit.
 //   Font, Texture: loadFont() refuses outside onStart, loadTexture() without an OpenGL context, each with an error.
+//   Texture from pixels: updateTexture() refuses a null pointer, a size of zero or less, a stride that cannot hold a
+//               row, an unknown layout and (with good arguments) a missing OpenGL context, each with its log line,
+//               the texture left as it was; freeTexture() outside run() only zeroes; bytesPerPixel(); the unpack
+//               plan (Detail::planUnpack, src/Texture_Private.hpp): the alignment and row length for each stride,
+//               and the rows packed when neither can say it.
 //   CustomWidgets: the fixes of this build, read from the draw list and the items: (a) a pictogram stays white in
 //               repeat mode, (b) the arrow buttons draw an arrow at size 0, (c) textAligned clamps y with
 //               minBounding.y, (d) startFrame keeps a height given alone, (f) ImGuiCanvas::dragHandle sits on its
@@ -24,11 +29,14 @@
 #include <Lampe/ProblemLine.hpp>
 #include <Lampe/Texture.hpp>
 
+#include "Texture_Private.hpp"   // Lampe's src/: the unpack plan
+
 #include <imgui.h>
 
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -252,6 +260,135 @@ namespace {
 		Lampe::setLogFunction(nullptr);
 	}
 
+	void testTextureFromPixels(){
+		g_test = "Texture from pixels";
+		using Lampe::PixelLayout;
+		int errors = 0;
+		std::string lastMessage;
+		Lampe::setLogFunction([&](Lampe::LogLevel level, const char* message){
+			if(level == Lampe::LogLevel::Error) errors++;
+			lastMessage = message;
+		});
+		HeadlessImGui imgui;
+		unsigned char pixels[64] = {};
+
+		// a value that must stay as it was after each refusal
+		Lampe::Texture texture;
+		texture.width = 7;
+		texture.height = 5;
+		texture.layout = PixelLayout::RGB24;
+		auto unchanged = [&]{
+			return texture.width == 7 && texture.height == 5 && texture.id == 0 && texture.serial == 0 && texture.layout == PixelLayout::RGB24;
+		};
+		auto refused = [&](const void* data, int width, int height, int stride, PixelLayout layout, const char* expected, int line){
+			int errorsBefore = errors;
+			lastMessage.clear();
+			bool result = Lampe::updateTexture(texture, data, width, height, stride, layout);
+			check(!result, "updateTexture refused", line);
+			check(errors == errorsBefore + 1, "one error logged", line);
+			checkEqual(lastMessage, expected, line);
+			check(unchanged(), "texture left as it was", line);
+		};
+
+		refused(nullptr, 4, 4, 4, PixelLayout::Gray8, "Texture not updated: no pixels (a null pointer)", __LINE__);
+		refused(pixels, 0, 4, 4, PixelLayout::Gray8, "Texture not updated: a size of 0 x 4 pixels", __LINE__);
+		refused(pixels, 4, 0, 4, PixelLayout::Gray8, "Texture not updated: a size of 4 x 0 pixels", __LINE__);
+		refused(pixels, -3, 4, 4, PixelLayout::RGBA32, "Texture not updated: a size of -3 x 4 pixels", __LINE__);
+		refused(pixels, 4, -1, 16, PixelLayout::RGBA32, "Texture not updated: a size of 4 x -1 pixels", __LINE__);
+		refused(pixels, 5, 2, 14, PixelLayout::RGB24,
+		        "Texture not updated: a stride of 14 bytes cannot hold a row of 15 bytes (5 pixels times 3)", __LINE__);
+		refused(pixels, 333, 2, 0, PixelLayout::Gray8,
+		        "Texture not updated: a stride of 0 bytes cannot hold a row of 333 bytes (333 pixels times 1)", __LINE__);
+		refused(pixels, 4, 4, -16, PixelLayout::RGBA32,
+		        "Texture not updated: a stride of -16 bytes cannot hold a row of 16 bytes (4 pixels times 4)", __LINE__);
+		refused(pixels, 4, 4, 16, (PixelLayout)7, "Texture not updated: an unknown pixel layout (7)", __LINE__);
+		refused(pixels, 1 << 30, 1, INT32_MAX, PixelLayout::RGBA32, "Texture not updated: a row of 4294967296 bytes, beyond 2^31", __LINE__);
+		refused(pixels, 1024, 1 << 20, 4096, PixelLayout::RGBA32,
+		        "Texture not updated: a picture of 4294967296 bytes, beyond 2^31", __LINE__);
+		// good arguments, no OpenGL context: run() is not running
+		refused(pixels, 4, 4, 4, PixelLayout::Gray8,
+		        "Texture not updated: no OpenGL context (call it while Lampe::run() runs)", __LINE__);
+		CHECK(errors == 12);
+
+		// freeTexture() outside run(): nothing Lampe knows, so the value is only zeroed, as often as it is called
+		Lampe::Texture notMade;
+		notMade.id = 42;
+		notMade.serial = 3;
+		notMade.width = 10;
+		Lampe::freeTexture(notMade);
+		CHECK(notMade.id == 0 && notMade.serial == 0 && notMade.width == 0);
+		Lampe::freeTexture(notMade);
+		CHECK(notMade.id == 0);
+		CHECK(errors == 12);
+
+		CHECK(Lampe::bytesPerPixel(PixelLayout::Gray8) == 1);
+		CHECK(Lampe::bytesPerPixel(PixelLayout::RGB24) == 3);
+		CHECK(Lampe::bytesPerPixel(PixelLayout::RGBA32) == 4);
+		CHECK(Lampe::bytesPerPixel((PixelLayout)7) == 0);
+
+		Lampe::setLogFunction(nullptr);
+	}
+
+	void testUnpackPlan(){
+		g_test = "Unpack plan";
+		using Lampe::PixelLayout;
+		using Lampe::Detail::planUnpack;
+		// the plan for a picture: rowBytes, alignment, rowLength, packRows; OpenGL then steps
+		// roundUp(max(rowLength, width) * bytesPerPixel, alignment) bytes from row to row, which must be the stride
+		auto plan = [](int width, int stride, PixelLayout layout){
+			Lampe::Detail::UnpackPlan p = planUnpack(width, 10, stride, layout);
+			char text[96];
+			std::snprintf(text, sizeof(text), "%s row %d align %d length %d%s", p.refusal.empty() ? "ok" : p.refusal.c_str(),
+			              p.rowBytes, p.alignment, p.rowLength, p.packRows ? " packed" : "");
+			return std::string(text);
+		};
+		// tight rows: the largest alignment that the row is a multiple of
+		CHECK_EQUAL(plan(333, 333, PixelLayout::Gray8), "ok row 333 align 1 length 0");     // 333 grey bytes: odd
+		CHECK_EQUAL(plan(334, 334, PixelLayout::Gray8), "ok row 334 align 2 length 0");
+		CHECK_EQUAL(plan(64, 64, PixelLayout::Gray8), "ok row 64 align 8 length 0");
+		CHECK_EQUAL(plan(5, 15, PixelLayout::RGB24), "ok row 15 align 1 length 0");
+		CHECK_EQUAL(plan(4, 12, PixelLayout::RGB24), "ok row 12 align 4 length 0");
+		CHECK_EQUAL(plan(63, 252, PixelLayout::RGBA32), "ok row 252 align 4 length 0");
+		CHECK_EQUAL(plan(64, 256, PixelLayout::RGBA32), "ok row 256 align 8 length 0");
+		// a stride the alignment alone reaches from the row
+		CHECK_EQUAL(plan(333, 336, PixelLayout::Gray8), "ok row 333 align 8 length 0");
+		CHECK_EQUAL(plan(333, 334, PixelLayout::Gray8), "ok row 333 align 2 length 0");
+		CHECK_EQUAL(plan(5, 16, PixelLayout::RGB24), "ok row 15 align 8 length 0");
+		CHECK_EQUAL(plan(63, 256, PixelLayout::RGBA32), "ok row 252 align 8 length 0");
+		// a longer row length: 340 grey bytes; 6 RGB pixels (18 bytes) rounded to 4 give 20; 70 RGBA pixels are 280
+		CHECK_EQUAL(plan(333, 340, PixelLayout::Gray8), "ok row 333 align 4 length 340");
+		CHECK_EQUAL(plan(333, 341, PixelLayout::Gray8), "ok row 333 align 1 length 341");
+		CHECK_EQUAL(plan(5, 20, PixelLayout::RGB24), "ok row 15 align 4 length 6");
+		CHECK_EQUAL(plan(5, 24, PixelLayout::RGB24), "ok row 15 align 8 length 8");
+		CHECK_EQUAL(plan(63, 280, PixelLayout::RGBA32), "ok row 252 align 8 length 70");
+		CHECK_EQUAL(plan(63, 276, PixelLayout::RGBA32), "ok row 252 align 4 length 69");
+		// neither: an RGB stride of 19 (6 pixels are 18, 7 are 21; 18 rounds to 18, 20 or 24) and the demo's 101 RGB
+		// pixels in 305 bytes; an RGBA stride that is not a multiple of 4 past the alignment
+		CHECK_EQUAL(plan(5, 19, PixelLayout::RGB24), "ok row 15 align 1 length 0 packed");
+		CHECK_EQUAL(plan(101, 305, PixelLayout::RGB24), "ok row 303 align 1 length 0 packed");
+		CHECK_EQUAL(plan(63, 258, PixelLayout::RGBA32), "ok row 252 align 1 length 0 packed");
+		// a grey row is never packed: any stride is a row length with alignment 1
+		std::string packedGray;
+		for(int stride = 333; stride < 400; stride++) if(planUnpack(333, 10, stride, PixelLayout::Gray8).packRows) packedGray += std::to_string(stride) + " ";
+		CHECK_EQUAL(packedGray, "");
+		// every plan that is not packed steps exactly the stride, for every width and stride up to 40 pixels
+		std::string wrong;
+		for(PixelLayout layout : {PixelLayout::Gray8, PixelLayout::RGB24, PixelLayout::RGBA32}){
+			int bytes = Lampe::bytesPerPixel(layout);
+			for(int width = 1; width <= 40; width++){
+				for(int stride = width * bytes; stride <= width * bytes + 40; stride++){
+					Lampe::Detail::UnpackPlan p = planUnpack(width, 3, stride, layout);
+					if(!p.refusal.empty() || p.rowBytes != width * bytes){ wrong += "refused "; continue; }
+					if(p.packRows) continue;
+					int length = p.rowLength == 0 ? width : p.rowLength;
+					int step = (length * bytes + p.alignment - 1) / p.alignment * p.alignment;
+					if(step != stride || length < width) wrong += std::to_string(width) + "/" + std::to_string(stride) + " ";
+				}
+			}
+		}
+		CHECK_EQUAL(wrong, "");
+	}
+
 	bool isWhite(ImU32 color){ return color == IM_COL32(255, 255, 255, 255); }
 	bool isPictogramGray(ImU32 color){ return color == ImU32(ImColor(0.5f, 0.5f, 0.5f, 1.0f)); }
 
@@ -357,6 +494,8 @@ int main(){
 	testProblemLine();
 	testFileDialogPaths();
 	testFontAndTextureRefusals();
+	testTextureFromPixels();
+	testUnpackPlan();
 	testCustomWidgetFixes();
 	std::printf("lampe_unit: %d checks, %d failed\n", g_checks, g_failures);
 	return g_failures == 0 ? 0 : 1;

@@ -10,6 +10,7 @@
 #include "Capture_Private.hpp"
 #include "Gui_Private.hpp"
 #include "Log_Private.hpp"
+#include "Texture_Private.hpp"
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -125,9 +126,11 @@ int run(const WindowSettings& window, const App& app){
 	}
 	Detail::endFrames();
 
-	//——— the end
+	//——— the end; the textures Lampe made and the app did not free go while the OpenGL context is still there
 	glfwSetOpenFileCallback(nullptr);
 	if(app.onStop) app.onStop();
+	if(int freed = Detail::freeAllTextures(); freed > 0)
+		Detail::log(LogLevel::Debug, "%d texture%s the app did not free, freed by run()", freed, freed == 1 ? "" : "s");
 	Detail::terminate();
 	NFD::Quit();
 	glfwTerminate();
