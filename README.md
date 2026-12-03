@@ -118,7 +118,9 @@ What the builds so far have not run. Each line names the build that left it open
 - Linux on arm (the GL ES 3.0 shaders), and on any Linux the GTK file dialog and the locale reset after it. Shell
   build. On x86 Lampe alone was built and its four tests run once (2026-12-02, Debian 13, clang 19, GNOME through
   Xwayland: 62 of 62, ctest 4 of 4), after `Texture.hpp` got its `<cstdint>`; until then Lampe alone did not compile
-  on Linux.
+  on Linux. In Docker (Ubuntu 24.04, clang, xvfb, Mesa 25.2.8) on arm64 in Debug and Release and on x86 in Debug,
+  Lampe alone built with no warning and its four tests passed (2026-12-03, texture-pixels build); on arm64 that ran
+  the `#version 300 es` shaders, but in Mesa's desktop OpenGL 4.5 context, not in an OpenGL ES 3.0 one.
 - The no-display path: `run()` returning 1 and `lampe_smoke` reported as skipped (exit 77). Shell build. The same
   for `lampe_capture`. Capture build.
 - Several monitors: `WindowSettings::monitor`, the half placements on a second monitor, fullscreen on the window's
@@ -143,6 +145,16 @@ What the builds so far have not run. Each line names the build that left it open
   code is Stacato's, run there, not in Lampe. Capture build.
 - `loadFont` in `onStart` with a missing file, and `loadTexture` with a file stb_image cannot read: the code paths
   exist, no test reaches them. Widgets build.
+
+- `updateTexture` in a real OpenGL ES 3.0 context (a Raspberry Pi): the grey swizzle, the sized formats and the
+  unpack state were seen right on macOS (OpenGL 4.1) and in Mesa's desktop context only. Texture-pixels build.
+- `updateTexture` refusing a picture larger than `GL_MAX_TEXTURE_SIZE`, and putting back a pixel unpack buffer an app
+  had bound: the code paths exist, nothing reaches them. Texture-pixels build.
+- A `Texture` value kept past `run()` and used in a second `run()` of the same process, and `freeTexture` through a
+  copy of a value: the serial keeps either from deleting a texture OpenGL gave the same id; no test runs `run()`
+  twice or copies a value. Texture-pixels build.
+- The cost of `updateTexture` at camera sizes and rates (a megapixel grey picture, 8 to 16 textures, every frame):
+  the demo's pictures are small; nothing measured. Texture-pixels build.
 
 Known and left as is:
 
