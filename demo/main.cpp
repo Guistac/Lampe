@@ -166,6 +166,7 @@ int main(int argc, const char** argv){
 	};
 	app.onStop = [&state](){
 		Lampe::freeTexture(state.assets.texture);
+		Demo::freeWidgetPageTextures();   // two of the page's three: run() frees the third
 		std::printf("[demo] stopped after %ld frames, %ld onAfterFrame calls\n", state.frameCount, state.afterFrameCount);
 	};
 

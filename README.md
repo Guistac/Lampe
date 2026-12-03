@@ -31,8 +31,8 @@ In CMake: `add_subdirectory(path/to/Lampe)` and `target_link_libraries(my_tool P
 `run()` blocks on the main thread. In order: GLFW, the file dialog and the `C` numeric locale, the window and
 OpenGL, ImGui and ImPlot (docking on, the dark style scaled), a launch file to `onOpenFile` (macOS, once), `onStart`,
 then the frames: each pass resets the trackpad deltas, polls the events, draws the frame (`onFrame`), calls
-`onAfterFrame` and tests for quit, so `onAfterFrame` also follows the last frame; then `onStop` and everything is
-destroyed. Files opened while the app runs reach `onOpenFile` from the first pass on, never during `onStart`. A
+`onAfterFrame` and tests for quit, so `onAfterFrame` also follows the last frame; then `onStop`, the textures Lampe
+made that the app did not free, and everything else is destroyed. Files opened while the app runs reach `onOpenFile` from the first pass on, never during `onStart`. A
 frame drawn during a live resize (macOS blocks the loop meanwhile) calls `onFrame` only. `onCloseRequest` returning
 false keeps the window open; the app calls `quit()` later. Lampe never changes the working directory and ships no font or asset file.
 
@@ -41,7 +41,12 @@ errors go to stderr.
 
 Fonts and images come from the app (`<Lampe/Font.hpp>`, `<Lampe/Texture.hpp>`): `loadFont(path, size)` in `onStart`
 only, the size scaled by `scale()`; with no font loaded, ImGui's own font at 13 times the scale. `loadTexture(path,
-texture)` from `onStart` on, `freeTexture` by `onStop`, `texture.imguiId()` for `ImGui::Image`.
+texture)` from `onStart` on reads an image file. `updateTexture(texture, pixels, width, height, stride, layout)`, from
+`onStart` to `onStop`, as often as every frame, makes a texture from pixels in memory (`PixelLayout::Gray8`, `RGB24`
+or `RGBA32`, any width, any stride that holds a row), updates it in place while its size and layout stay, and gives it
+new storage under the same id when they change; grey is drawn grey. `texture.imguiId()` for `ImGui::Image`.
+`freeTexture` deletes a texture; Lampe frees the textures it made and the app did not, after `onStop`, so a texture
+need not be freed. After `run()` returns, a `Texture` value names nothing.
 
 The other headers, each in `namespace Lampe`:
 
@@ -90,15 +95,18 @@ GLFW asks for.
 | ctest entry | Checks |
 |---|---|
 | `lampe_build` | `lampe` and `lampe_demo` build; no include path names Stacato or Brezel; no Lampe file includes them or `pch.h` |
-| `lampe_smoke` | `lampe_demo --frames 120 --background` opens, loads its font and test texture, draws 120 frames of its pages (the widget page included) and exits 0; exit 3 when anything logged an error; skipped without a display |
+| `lampe_smoke` | `lampe_demo --frames 120 --background` opens, loads its font and test texture, draws 120 frames of its pages (the widget page included, with its three textures from memory updated every frame, one of them changing size and one changing layout at frame 60, one left for `run()` to free) and exits 0; exit 3 when anything logged an error; skipped without a display |
 | `lampe_capture` | `lampe_demo` without a frame limit, with the capture on and the window in the background, in a fresh temporary folder (no `imgui.ini`): one capture request for the widget page, focused first, answered within 20 s; the demo stopped by its pid; the PNG and the dump exist and the dump's checks are all 0 on that page (ImGui's and ImPlot's demos are not checked); skipped without a display |
-| `lampe_unit` | ImGui without a window: `KeyboardShortcut`'s modifiers (and Cmd on macOS), `ProblemLine`'s split and cut line, `FileDialog`'s bounded paths, `loadFont` and `loadTexture` refusing outside their time, and six fixes of the copied widgets read from the draw list and the items (the sixth, `scrollingText`'s ID, from the capture build) |
+| `lampe_unit` | ImGui without a window: `KeyboardShortcut`'s modifiers (and Cmd on macOS), `ProblemLine`'s split and cut line, `FileDialog`'s bounded paths, `loadFont` and `loadTexture` refusing outside their time, `updateTexture`'s refusals (a null pointer, sizes of zero or less, a stride too small for a row, an unknown layout, beyond 2^31 bytes, no OpenGL context) each with its log line, `freeTexture` outside `run()`, `bytesPerPixel`, the unpack plan for a stride (`Detail::planUnpack`, exact alignments and row lengths, and a sweep that each plan steps exactly the stride), and six fixes of the copied widgets read from the draw list and the items (the sixth, `scrollingText`'s ID, from the capture build) |
 
 `lampe_demo` alone opens the demo window: the App page, the widget page ("Lampe Widgets"), ImGui's and ImPlot's
 demos. `--frames N` quits after N frames, `--background` does not take the focus, `--font PATH` and `--image PATH`
 replace the demo's font (Roboto, from ImGui's submodule, `deps/imgui/misc/fonts`) and its test image (a checkerboard
 PNG the demo writes into the system's temporary folder at start); an argument without a leading `-` is accepted as a
-file to open (macOS). The demo logs each `onOpenFile` call, before or after `onStart`, and at the end its frames
+file to open (macOS). The widget page also makes three textures from memory every frame with `updateTexture`: 333
+grey pixels a row, 101 RGB pixels in a 305-byte stride, 63 RGBA pixels in a 280-byte stride, red, green and blue in
+order, a white bar moving through each; every 60 frames the grey one changes its height and the RGBA one turns grey
+and back. The demo frees two of them in `onStop` and leaves the third to `run()`. The demo logs each `onOpenFile` call, before or after `onStart`, and at the end its frames
 against its `onAfterFrame` calls. Lampe itself ships no font or image. The demo's
 input guard always allows scripted input (nothing is behind its buttons; input still needs `LAMPE_GUI_INPUT=1`).
 

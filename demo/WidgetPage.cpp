@@ -25,6 +25,7 @@
 #endif
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -61,6 +62,11 @@ namespace {
 		Lampe::ImGuiCanvas canvas;
 		bool canvasViewReset = false;
 		ImVec2 handlePoint{1.5f, 1.0f};
+		// textures from memory, updated every frame (sectionPixels)
+		Lampe::Texture grayTexture;   // never freed by the demo: run() frees it at its end
+		Lampe::Texture rgbTexture;
+		Lampe::Texture rgbaTexture;
+		std::vector<unsigned char> grayPixels, rgbPixels, rgbaPixels;
 		// problem line
 		std::string problems = "Point 2 is past the end of the curve\nThe speed exceeds 2.5 m/s at 10.000 s\nThe acceleration exceeds 1.0 m/s² at 12.500 s";
 	};
@@ -112,6 +118,86 @@ namespace {
 			ImGui::ColorButton(name, *color, ImGuiColorEditFlags_AlphaPreviewHalf);
 		}
 		ImGui::PopID();
+	}
+
+	// Three pictures made in memory and given to Lampe::updateTexture every frame, one per pixel layout and one per
+	// way OpenGL is told the stride (Detail::planUnpack): 333 grey pixels in 333 bytes (an odd row, alignment 1), 63
+	// RGBA pixels in 280 bytes (a row length of 70) and 101 RGB pixels in 305 bytes (rows copied together). The bytes
+	// past each row are magenta or 0xEE, so a stride read wrong shows as a slanted or coloured picture. Colours run red,
+	// green, blue from the left (RGB) and from the top (RGBA); a white bar moves through each. Every 60 frames the grey
+	// picture changes its height and the RGBA one turns into grey bands (63 pixels in 70 bytes) or back: new storage
+	// under the same id, and a swizzle left from the other layout would show (colours drawn grey, grey drawn red).
+	void sectionPixels(){
+		PageState& s = state();
+		ImGui::SeparatorText("Textures from memory: updateTexture (Gray8, RGB24, RGBA32)");
+		const int frame = ImGui::GetFrameCount();
+		bool updated = true;
+
+		const int grayWidth = 333, grayHeight = (frame / 60) % 2 == 0 ? 64 : 48, grayStride = 333;
+		s.grayPixels.resize((size_t)grayStride * 64);
+		for(int y = 0; y < grayHeight; y++){
+			for(int x = 0; x < grayWidth; x++){
+				int value = x * 255 / (grayWidth - 1);
+				if(std::abs(x - (frame * 2) % grayWidth) < 3) value = 255 - value;   // a bar of inverted grey
+				s.grayPixels[(size_t)y * grayStride + x] = (unsigned char)value;
+			}
+		}
+		updated &= Lampe::updateTexture(s.grayTexture, s.grayPixels.data(), grayWidth, grayHeight, grayStride, Lampe::PixelLayout::Gray8);
+
+		const int rgbWidth = 101, rgbHeight = 60, rgbStride = 305;
+		s.rgbPixels.assign((size_t)rgbStride * rgbHeight, 0xEE);
+		for(int y = 0; y < rgbHeight; y++){
+			for(int x = 0; x < rgbWidth; x++){
+				unsigned char* p = &s.rgbPixels[(size_t)y * rgbStride + (size_t)x * 3];
+				int band = x * 3 / rgbWidth;   // 0 red, 1 green, 2 blue
+				bool bar = std::abs(x - frame % rgbWidth) < 2;
+				p[0] = bar || band == 0 ? 255 : 0;
+				p[1] = bar || band == 1 ? 255 : 0;
+				p[2] = bar || band == 2 ? 255 : 0;
+			}
+		}
+		updated &= Lampe::updateTexture(s.rgbTexture, s.rgbPixels.data(), rgbWidth, rgbHeight, rgbStride, Lampe::PixelLayout::RGB24);
+
+		// every other 60 frames the same texture gets grey bands instead (a new layout under the same id)
+		const bool rgbaPhase = (frame / 60) % 2 == 0;
+		const int rgbaWidth = 63, rgbaHeight = 60, rgbaStride = rgbaPhase ? 280 : 70;
+		s.rgbaPixels.resize((size_t)280 * rgbaHeight);
+		for(int y = 0; y < rgbaHeight; y++){
+			int band = y * 3 / rgbaHeight;   // 0 red, 1 green, 2 blue; grey: dark, middle, light
+			bool bar = std::abs(y - frame % rgbaHeight) < 2;
+			if(!rgbaPhase){
+				for(int x = 0; x < rgbaStride; x++)
+					s.rgbaPixels[(size_t)y * rgbaStride + x] = x >= rgbaWidth ? 0xEE : bar ? 255 : (unsigned char)(50 + band * 80);
+				continue;
+			}
+			for(int x = 0; x < rgbaStride / 4; x++){
+				unsigned char* p = &s.rgbaPixels[(size_t)y * rgbaStride + (size_t)x * 4];
+				bool padding = x >= rgbaWidth;
+				p[0] = padding || bar || band == 0 ? 255 : 0;
+				p[1] = !padding && (bar || band == 1) ? 255 : 0;
+				p[2] = padding || bar || band == 2 ? 255 : 0;
+				p[3] = 255;
+			}
+		}
+		updated &= Lampe::updateTexture(s.rgbaTexture, s.rgbaPixels.data(), rgbaWidth, rgbaHeight, rgbaStride,
+		                                rgbaPhase ? Lampe::PixelLayout::RGBA32 : Lampe::PixelLayout::Gray8);
+
+		// drawn at one height, each at its own aspect; the grey one keeps its place while its height changes
+		const float height = ImGui::GetFrameHeight() * 3.0f;
+		auto picture = [&](const Lampe::Texture& texture, int nominalHeight, const char* caption){
+			ImGui::BeginGroup();
+			ImGui::Image(texture.imguiId(), ImVec2(height * (float)texture.width / (float)nominalHeight, height));
+			ImGui::TextDisabled("%s", caption);
+			ImGui::EndGroup();
+		};
+		if(updated){
+			picture(s.grayTexture, 64, grayHeight == 64 ? "Gray8 333 x 64, stride 333" : "Gray8 333 x 48, stride 333");
+			ImGui::SameLine();
+			picture(s.rgbTexture, rgbHeight, "RGB24 101 x 60, 305");
+			ImGui::SameLine();
+			picture(s.rgbaTexture, rgbaHeight, rgbaPhase ? "RGBA32 63 x 60, 280" : "Gray8 63 x 60, 70");
+		}
+		else ImGui::TextColored(Lampe::Colors::red, "updateTexture failed (see the log)");
 	}
 
 	void sectionButtons(){
@@ -370,6 +456,13 @@ namespace {
 }
 
 
+void freeWidgetPageTextures(){
+	// the grey texture is left for run(), which frees what the app did not
+	Lampe::freeTexture(state().rgbTexture);
+	Lampe::freeTexture(state().rgbaTexture);
+}
+
+
 bool writeTestImage(const char* path){
 	const int side = 64, cell = 8;
 	unsigned char pixels[side * side * 4];
@@ -398,6 +491,7 @@ void drawWidgetPage(const WidgetPageAssets& assets){
 	ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
 	if(ImGui::Begin("Lampe Widgets")){
 		sectionAssets(assets);
+		sectionPixels();
 		sectionButtons();
 		sectionToggleAndProgress();
 		sectionText();

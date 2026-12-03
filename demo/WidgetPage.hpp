@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Leo Becker
 //
-// lampe_demo's widget page: every widget of Lampe on one page, with the font and the texture the demo loaded.
+// lampe_demo's widget page: every widget of Lampe on one page, with the font and the texture the demo loaded and
+// three textures it makes from memory every frame.
 
 #pragma once
 
@@ -25,5 +26,8 @@ namespace Demo {
 
 	// Inside a frame: the window "Lampe Widgets"
 	void drawWidgetPage(const WidgetPageAssets& assets);
+
+	// In onStop: frees two of the three textures the page makes from memory; the third is left for run() to free
+	void freeWidgetPageTextures();
 
 }
